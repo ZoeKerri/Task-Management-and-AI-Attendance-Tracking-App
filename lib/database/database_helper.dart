@@ -46,6 +46,8 @@ class DatabaseHelper {
       )
     ''');
 
+    //thay vì gọi là userID thì nên gọi nó là defaultID tại vì nó dùng cho load các bảng offline - sửa sau nếu nhớ
+    // riêng các bảng online thì load bằng bảng coop
     await db.execute('''
       CREATE TABLE todo (
         todoID TEXT PRIMARY KEY,
@@ -58,9 +60,18 @@ class DatabaseHelper {
         statusID INTEGER NOT NULL,
         userID TEXT NOT NULL DEFAULT "Guest",
         FOREIGN KEY (categoryID) REFERENCES category(categoryID) ON DELETE CASCADE,
-        FOREIGN KEY (statusID) REFERENCES status(statusID) ON DELETE CASCADE,
-        FOREIGN KEY (userID) REFERENCES users(userID) ON DELETE CASCADE
-      )
+        FOREIGN KEY (statusID) REFERENCES status(statusID) ON DELETE CASCADE)
+    ''');
+
+    await db.execute('''
+      CREATE TABLE coopSQLite (
+        coopID INTEGER PRIMARY KEY AUTOINCREMENT,
+        todoID TEXT NOT NULL,
+        userID TEXT NOT NULL,
+        role TEXT NOT NULL,
+        FOREIGN KEY (todoID) REFERENCES todo(todoID),
+        FOREIGN KEY (userID) REFERENCES users(userID)
+      );
     ''');
 
     await db.execute('''

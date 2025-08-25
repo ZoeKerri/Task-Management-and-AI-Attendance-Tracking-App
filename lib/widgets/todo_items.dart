@@ -1,4 +1,5 @@
 import 'package:doanltdd/models/coop.dart';
+import 'package:doanltdd/models/realtime_checkin.dart';
 import 'package:doanltdd/provider/app_state.dart';
 import 'package:doanltdd/screens/coop_screen.dart';
 import 'package:doanltdd/service/coop_service.dart';
@@ -8,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../models/todo.dart';
 import '../database/firebase_db_service.dart';
 import '../models/users.dart';
+import '../widgets/custom_message_dialog.dart';
 
 class TodoItems extends StatefulWidget {
   final ToDo todo;
@@ -20,7 +22,7 @@ class TodoItems extends StatefulWidget {
     required this.todo,
     required this.onDelete,
     required this.onClick,
-    required this.onSync
+    required this.onSync,
   });
 
   @override
@@ -51,11 +53,12 @@ class _TodoItemsState extends State<TodoItems> {
                 width: double.infinity,
                 padding: EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: widget.todo.isGroup ? 
-                    Colors.blue :
-                      widget.todo.userID == 'Guest' ?
-                        Colors.yellow : 
-                        Colors.green,
+                  color:
+                      widget.todo.isGroup
+                          ? Colors.blue
+                          : widget.todo.userID == 'Guest'
+                          ? Colors.yellow
+                          : Colors.green,
                   borderRadius: BorderRadius.only(
                     topLeft: Radius.circular(12),
                     topRight: Radius.circular(12),
@@ -67,9 +70,10 @@ class _TodoItemsState extends State<TodoItems> {
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
-                    decoration: widget.todo.statusID == 3
-                        ? TextDecoration.lineThrough
-                        : TextDecoration.none,
+                    decoration:
+                        widget.todo.statusID == 3
+                            ? TextDecoration.lineThrough
+                            : TextDecoration.none,
                   ),
                 ),
               ),
@@ -110,7 +114,10 @@ class _TodoItemsState extends State<TodoItems> {
                 padding: EdgeInsets.symmetric(vertical: 5, horizontal: 0),
                 decoration: BoxDecoration(
                   color: Colors.grey[200],
-                  borderRadius: BorderRadius.only(bottomLeft: Radius.circular(8), bottomRight: Radius.circular(8)), // Bo góc cho hiệu ứng gợn sóng
+                  borderRadius: BorderRadius.only(
+                    bottomLeft: Radius.circular(8),
+                    bottomRight: Radius.circular(8),
+                  ), // Bo góc cho hiệu ứng gợn sóng
                 ),
                 child: Column(
                   children: [
@@ -146,7 +153,7 @@ class _TodoItemsState extends State<TodoItems> {
                         // Nút refresh
                         InkWell(
                           onTap: () => widget.onSync(context, widget.todo),
-                          borderRadius: BorderRadius.circular(20), 
+                          borderRadius: BorderRadius.circular(20),
                           child: Padding(
                             padding: const EdgeInsets.all(8.0),
                             child: Icon(Icons.sync, size: 20),
@@ -154,16 +161,64 @@ class _TodoItemsState extends State<TodoItems> {
                         ),
                         // Nút thêm nhóm
                         InkWell(
-                          onTap: () async{
-                            String name = context.read<TodoState>().currentUser?.verifiedName ?? 'Guest';
-                            if(!widget.todo.isGroup){
+                          onTap: () async {
+                            TodoState todoState = context.read<TodoState>();
+
+                            if (todoState.currentUser == null ||
+                                todoState.currentUserID == "Guest") {
+                              showDialog(
+                                context: context,
+                                builder: (BuildContext context) {
+                                  return CustomMessageDialog(
+                                    message: "đăng nhập",
+                                  );
+                                },
+                              );
+                            } else if (!todoState.currentUser!.isVerified) {
+                              showDialog(
+                                context: context,
+                                builder: (BuildContext context) {
+                                  return CustomMessageDialog(
+                                    message: "xác thực danh tính",
+                                  );
+                                },
+                              );
+                            } else if (!todoState.hasConnection) {
+                              showDialog(
+                                context: context,
+                                builder: (BuildContext context) {
+                                  return CustomMessageDialog(
+                                    message:
+                                        "sử dụng kết nối mạng và reset app",
+                                  );
+                                },
+                              );
+                            } else if (!widget.todo.isGroup) {
                               _showGroupConfirmation();
-                            } 
-                            else {
-                              coop = await CoopService.instance.loadCoopByTodoId(widget.todo.todoID);
-                              if(coop == null) throw Exception('Loi k co coop');
-                              Navigator.push(context, 
-                              MaterialPageRoute(builder: (context) => CoopScreen(todo: widget.todo, coop: coop!,)));
+                            } else {
+                              try {
+                                Coop? coop = await CoopService.instance
+                                    .loadCoopByTodoId(widget.todo.todoID);
+                                List <RealtimeCheckin> checkin = await CoopService.instance.getCheckinsByTodoId(widget.todo.todoID);
+                                if (coop == null) {
+                                  throw Exception('Lỗi không có coop');
+                                }
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder:
+                                        (context) => CoopScreen(
+                                          todo: widget.todo,
+                                          coop: coop!,
+                                          checkin: checkin,
+                                        ),
+                                  ),
+                                );
+                              } catch (e) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text('Lỗi: $e')),
+                                );
+                              }
                             }
                           },
                           borderRadius: BorderRadius.circular(20),
@@ -175,43 +230,51 @@ class _TodoItemsState extends State<TodoItems> {
                         // Nút tùy chọn (PopupMenuButton)
                         PopupMenuButton<int>(
                           tooltip: "Tùy chọn",
-                          icon: Icon(Icons.more_vert, color: Colors.green, size: 20),
+                          icon: Icon(
+                            Icons.more_vert,
+                            color: Colors.green,
+                            size: 20,
+                          ),
                           onSelected: (value) {
                             // Gọi hàm showDialog để hiển thị trạng thái
                             _showDialog(value);
                           },
-                          itemBuilder: (BuildContext context) => <PopupMenuEntry<int>>[
-                            PopupMenuItem<int>(
-                              value: 1,
-                              child: Row(
-                                children: [
-                                  Icon(Icons.check_circle, color: Colors.green),
-                                  SizedBox(width: 8),
-                                  Text('Hoàn thành'),
-                                ],
-                              ),
-                            ),
-                            PopupMenuItem<int>(
-                              value: 2,
-                              child: Row(
-                                children: [
-                                  Icon(Icons.pending, color: Colors.blue),
-                                  SizedBox(width: 8),
-                                  Text('Đang thực hiện'),
-                                ],
-                              ),
-                            ),
-                            PopupMenuItem<int>(
-                              value: 3,
-                              child: Row(
-                                children: [
-                                  Icon(Icons.cancel, color: Colors.red),
-                                  SizedBox(width: 8),
-                                  Text('Chưa hoàn thành'),
-                                ],
-                              ),
-                            ),
-                          ],
+                          itemBuilder:
+                              (BuildContext context) => <PopupMenuEntry<int>>[
+                                PopupMenuItem<int>(
+                                  value: 1,
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.check_circle,
+                                        color: Colors.green,
+                                      ),
+                                      SizedBox(width: 8),
+                                      Text('Hoàn thành'),
+                                    ],
+                                  ),
+                                ),
+                                PopupMenuItem<int>(
+                                  value: 2,
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.pending, color: Colors.blue),
+                                      SizedBox(width: 8),
+                                      Text('Đang thực hiện'),
+                                    ],
+                                  ),
+                                ),
+                                PopupMenuItem<int>(
+                                  value: 3,
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.cancel, color: Colors.red),
+                                      SizedBox(width: 8),
+                                      Text('Chưa hoàn thành'),
+                                    ],
+                                  ),
+                                ),
+                              ],
                         ),
                         // Nút xóa
                         InkWell(
@@ -219,7 +282,11 @@ class _TodoItemsState extends State<TodoItems> {
                           borderRadius: BorderRadius.circular(20),
                           child: Padding(
                             padding: const EdgeInsets.all(8.0),
-                            child: Icon(Icons.delete, color: Colors.red, size: 20),
+                            child: Icon(
+                              Icons.delete,
+                              color: Colors.red,
+                              size: 20,
+                            ),
                           ),
                         ),
                       ],
@@ -233,7 +300,6 @@ class _TodoItemsState extends State<TodoItems> {
       ),
     );
   }
-
 
   void _showDialog(int status) {
     showDialog(
@@ -281,7 +347,6 @@ class _TodoItemsState extends State<TodoItems> {
         : targetDate.difference(now).inDays;
   }
 
-
   void _showDeleteConfirmation() {
     showDialog(
       context: context,
@@ -321,22 +386,23 @@ class _TodoItemsState extends State<TodoItems> {
               child: Text("Hủy"),
             ),
             TextButton(
-              onPressed: () async{
-              Navigator.of(dialogContext).pop();
-              if (!mounted) return;
+              onPressed: () async {
+                Navigator.of(dialogContext).pop();
+                if (!mounted) return;
 
-              // Thực hiện logic tạo coop
-              await _handleCoopCreation();
-              
-              // Điều hướng sau khi hoàn tất
-              if (mounted) {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => CoopScreen(todo: widget.todo, coop: coop!),
-                  ),
-                );
-              }
+                // Thực hiện logic tạo coop
+                await _handleCoopCreation();
+
+                if (mounted) {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder:
+                          (context) =>
+                              CoopScreen(todo: widget.todo, coop: coop!, checkin: []),
+                    ),
+                  );
+                }
               },
               style: TextButton.styleFrom(foregroundColor: Colors.red),
               child: Text("Đồng ý"),
@@ -348,25 +414,28 @@ class _TodoItemsState extends State<TodoItems> {
   }
 
   Future<void> _handleCoopCreation() async {
-  if (!widget.todo.isGroup) {
-    widget.todo.isGroup = true;
-    Users? u = context.read<TodoState>().currentUser;
-    widget.todo.userID = u?.id ?? 'Guest';
-    await FirebaseDBService.instance.create(
-      path: 'todos/${widget.todo.todoID}',
-      data: widget.todo.toMap(),
-    );
-    Coop c = CoopService.instance.createCoop(widget.todo, u);
-    coop = c;
-    await FirebaseDBService.instance.create(
-      path: 'coop/${c.coopID}',
-      data: c.toMap(),
-    );
-  }
+    if (!widget.todo.isGroup) {
+      widget.todo.isGroup = true;
+      Users? u = context.read<TodoState>().currentUser;
+      widget.todo.userID = u?.id ?? 'Guest';
+      await FirebaseDBService.instance.create(
+        path: 'todos/${widget.todo.todoID}',
+        data: widget.todo.toMap(),
+      );
+      Coop c = CoopService.instance.createCoop(widget.todo, u);
+      coop = c;
+      await FirebaseDBService.instance.create(
+        path: 'coop/${c.coopID}',
+        data: c.toMap(),
+      );
+    }
 
-  // Cập nhật state sau khi tạo xong
-  if (mounted) {
-    await Provider.of<TodoState>(context, listen: false).updateTodo_one_pram(newToDo: widget.todo);
+    // Cập nhật state sau khi tạo xong
+    if (mounted) {
+      await Provider.of<TodoState>(
+        context,
+        listen: false,
+      ).updateTodo_one_pram(newToDo: widget.todo);
+    }
   }
-}
 }

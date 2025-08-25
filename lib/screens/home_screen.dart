@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/todo.dart';
 import 'package:provider/provider.dart';
 import '../provider/app_state.dart';
+import '../screens/demo_attendance_page.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -124,7 +125,7 @@ class HomeContent extends StatelessWidget {
         title: 'Demo điểm danh',
         color: Colors.green[200]!,
         onTap: () {
-          // Xử lý khi nhấn vào Demo điểm danh
+          //trien khai sau
         },
       ),
       statistics: MenuCard(

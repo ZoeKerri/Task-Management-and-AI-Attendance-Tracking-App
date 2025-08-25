@@ -1,3 +1,4 @@
+import 'package:doanltdd/models/coopSQLite.dart';
 import 'package:doanltdd/models/users.dart';
 import 'package:flutter/material.dart';
 import '../models/coop.dart';
@@ -11,6 +12,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../provider/app_state.dart';
 import 'package:provider/provider.dart';
 import '../models/realtime_checkin.dart';
+import '../models/coopSQLite.dart';
+import '../service/coopSQLite_service.dart';
+import '../models/pending.dart';
 
 class CoopService {
   final dbHelper = DatabaseHelper.instance;
@@ -25,8 +29,14 @@ class CoopService {
 
     Coop c = Coop(coopID: DateTime.now().millisecondsSinceEpoch.toString()
     , todoID: t.todoID
-    , members: {"${Role.Owner.name}": u?.verifiedName ?? 'Guest' },
+    , members: {"${u?.verifiedName}":  Role.Owner.name?? 'Guest' },
     logs: [log]);
+
+    CoopSQLite coopSqlite = CoopSQLite(todoID: t.todoID, 
+    userID: u?.id ?? "Guest" , 
+    role: Role.Owner.name);
+
+    CoopSQLiteService.instance.insertCoop(coopSqlite);
 
     return c;
   }
@@ -62,7 +72,7 @@ Future<void> addPending(String coopId, BuildContext context) async {
       path: path,
       data: {
         'verifiedName': verifiedName,
-        'invitedBy': currentUser.uid,
+        'pendingMemberUID': currentUser.uid,
         'status': 'pending',
         'invitedAt': ServerValue.timestamp, 
       },
@@ -86,7 +96,7 @@ Future<void> addPending(String coopId, BuildContext context) async {
       return {
         'key': entry.key,
         'verifiedName': entry.value['verifiedName'],
-        'invitedBy': entry.value['invitedBy'],
+        'pendingMemberUID': entry.value['pendingMemberUID'],
         'status': entry.value['status'],
         'invitedAt': entry.value['invitedAt'],
       };
@@ -113,9 +123,9 @@ Future<void> saveCoop(Coop coop) async {
 
   // service/firebase_db_service.dart (partial)
   // Approve a pending member and move to members
-  Future<String> approvePending(String coopId, String pendingKey) async {
+  Future<String> approvePending(Coop coop, Pending pendingMember) async {
     final DataSnapshot? snapshot = await FirebaseDBService.instance.read(
-      path: "coop/$coopId/pending/$pendingKey",
+      path: "coop/${coop.coopID}/pending/${pendingMember.key}",
     );
 
     if (snapshot == null || !snapshot.exists) {
@@ -126,17 +136,23 @@ Future<void> saveCoop(Coop coop) async {
     final String verifiedName = data['verifiedName'] as String;
 
     await FirebaseDBService.instance.delete(
-      path: "coop/$coopId/pending/$pendingKey",
+      path: "coop/${coop.coopID}/pending/${pendingMember.key}",
     );
 
     await FirebaseDBService.instance.update(
-      path: "coop/$coopId/members",
+      path: "coop/${coop.coopID}/members",
       data: {
-        Role.Member.name: verifiedName, 
+        verifiedName : Role.Member.name
       },
     );
 
-    print("✅ Pending member $verifiedName approved and moved to members for coop $coopId");
+    CoopSQLite coopSqlite = CoopSQLite(todoID: coop.todoID, 
+    userID: pendingMember.pendingMemberUID, 
+    role: Role.Member.name);
+
+    CoopSQLiteService.instance.insertCoop(coopSqlite);
+
+    print("✅ Pending member $verifiedName approved and moved to members for coop ${coop.coopID}");
     return verifiedName;
   }
 
@@ -153,6 +169,44 @@ Future<void> saveCoop(Coop coop) async {
 
     print("✅ Checkins created at $path");
   }
+
+Future<List<RealtimeCheckin>> getCheckinsByTodoId(String todoId) async {
+  final Coop? coop = await CoopService.instance.loadCoopByTodoId(todoId);
+  if (coop == null) {
+    throw Exception('No coop found for todoId: $todoId');
+  }
+
+  final String path = 'Checkin/${coop.coopID}';
+  final DataSnapshot? snapshot = await FirebaseDBService.instance.read(path: path);
+
+  if (snapshot?.value == null) {
+    return [];
+  }
+
+  final Map<dynamic, dynamic> checkinsData = snapshot?.value as Map<dynamic, dynamic>;
+  List<RealtimeCheckin> checkins = checkinsData.entries.map((entry) {
+    final checkinMap = Map<String, dynamic>.from(entry.value as Map);
+    return RealtimeCheckin.fromMap(checkinMap);
+  }).toList();
+
+  //thêm sau
+  // // (Tùy chọn) Thêm listener realtime
+  // ref.onValue.listen((event) {
+  //   final Map<dynamic, dynamic>? updatedData = event.snapshot.value as Map<dynamic, dynamic>?;
+  //   if (updatedData != null) {
+  //     final updatedCheckins = updatedData.entries.map((entry) {
+  //       final checkinMap = Map<String, dynamic>.from(entry.value as Map);
+  //       return RealtimeCheckin.fromMap(checkinMap);
+  //     }).toList();
+  //     // Cập nhật UI hoặc state tại đây (cần context hoặc state management)
+  //     print("Realtime update: $updatedCheckins");
+  //   }
+  // }, onError: (error) {
+  //   print("Realtime listener error: $error");
+  // });
+
+  return checkins;
+}
 
   // Cập nhật checkins
   Future<void> updateCheckins(String path, List<RealtimeCheckin> checkins) async {

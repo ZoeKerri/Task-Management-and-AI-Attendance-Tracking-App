@@ -2,14 +2,14 @@
 class Pending {
   final String key;
   final String verifiedName;
-  final String invitedBy;
+  final String pendingMemberUID;
   final String status;
   final int? invitedAt;
 
   Pending({
     required this.key,
     required this.verifiedName,
-    required this.invitedBy,
+    required this.pendingMemberUID,
     required this.status,
     this.invitedAt,
   });
@@ -19,7 +19,7 @@ class Pending {
     return Pending(
       key: key,
       verifiedName: data['verifiedName'] as String? ?? '',
-      invitedBy: data['invitedBy'] as String? ?? '',
+      pendingMemberUID: data['pendingMemberUID'] as String? ?? '',
       status: data['status'] as String? ?? 'pending',
       invitedAt: data['invitedAt'] as int?,
     );
@@ -29,7 +29,7 @@ class Pending {
   Map<String, dynamic> toMap() {
     return {
       'verifiedName': verifiedName,
-      'invitedBy': invitedBy,
+      'pendingMemberUID': pendingMemberUID,
       'status': status,
       'invitedAt': invitedAt,
     };

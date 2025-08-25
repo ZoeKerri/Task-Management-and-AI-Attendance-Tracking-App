@@ -7,7 +7,7 @@ class Coop {
   final String todoID;
   final Map<String, String> members; 
   final List<CoopLog> logs;
-  final Map<String, Pending> pendingMembers; // Renamed from Pendings for consistency
+  final Map<String, Pending> pendingMembers; 
 
   Coop({
     required this.coopID,
@@ -19,7 +19,7 @@ class Coop {
 
   factory Coop.fromMap(Map<String, dynamic> map) {
     Map<String, Pending> parsedPendingMembers = {};
-    if (map['pending'] != null && map['pending'] is Map) { // Changed from 'pending' to 'pending'
+    if (map['pending'] != null && map['pending'] is Map) { 
       (map['pending'] as Map<dynamic, dynamic>).forEach((key, value) {
         if (value is Map) {
           parsedPendingMembers[key.toString()] = Pending.fromMap(key.toString(), value);

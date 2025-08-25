@@ -1,4 +1,5 @@
 // coop_screen.dart
+import 'package:doanltdd/screens/demo_attendance_page.dart';
 import 'package:doanltdd/service/coop_service.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -8,14 +9,14 @@ import '../database/firebase_db_service.dart';
 import '../models/pending.dart';
 import '../models/coop.dart';
 import '../models/realtime_checkin.dart';
-import '../screens/demo_attendance_page.dart';
 import '../models/role.dart';
 
 class CoopScreen extends StatefulWidget {
   final ToDo todo;
   final Coop coop;
+  final List<RealtimeCheckin> checkin;
 
-  const CoopScreen({super.key, required this.todo, required this.coop});
+  const CoopScreen({super.key, required this.todo, required this.coop, required this.checkin});
 
   @override
   _CoopScreenState createState() => _CoopScreenState();
@@ -72,12 +73,21 @@ class _CoopScreenState extends State<CoopScreen> with SingleTickerProviderStateM
                   onPressed: () => _showExtractConfirmation(context, widget.coop),
                   icon: const Icon(Icons.document_scanner_rounded, color: Colors.white),
                 ),
+                IconButton(
+                  onPressed: () {
+                     Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => AttendancePage(c: widget.coop)),
+                    );
+                  },
+                  icon: const Icon(Icons.verified_user_outlined, color: Colors.white),
+                ),
                 ]
                 ),
                 
                 Center(
                   child: Text(
-                    '${widget.todo.todoName}',
+                    '${widget.todo.todoName} - ${widget.coop.coopID}',
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                           color: Colors.white,
                           fontWeight: FontWeight.bold,
@@ -95,7 +105,7 @@ class _CoopScreenState extends State<CoopScreen> with SingleTickerProviderStateM
                           ),
                     ),
                     Text(
-                      "Trạng thái: ${widget.todo.statusID}",
+                      "Trạng thái: ${widget.todo.statusID == 1 ? "Chưa hoàn thành" : widget.todo.statusID == 2 ? "Đang thực hiện" : "Hoàn thành"}",
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                             color: Colors.white70,
                           ),
@@ -145,7 +155,7 @@ class _CoopScreenState extends State<CoopScreen> with SingleTickerProviderStateM
               children: [
                 DescriptionPage(todo: widget.todo),
                 AcceptedMemberPage(coop: widget.coop),
-                AttendancePage(c: widget.coop),
+                RealTimeEventCheckInPage(checkin: widget.checkin),
                 PendingPage(coop: widget.coop),
               ],
             ),
@@ -269,10 +279,9 @@ class _PendingPageState extends State<PendingPage> {
                   onPressed: () async {
                     try {
                       String keyName = await CoopService.instance
-                          .approvePending(widget.coop.coopID, member.key);
+                          .approvePending(widget.coop, member);
                       widget.coop.pendingMembers.remove(member.key);
-                      //NEU TRUNG KEY THI BI OVERWRITE CHO NEN PHAI SUA
-                      widget.coop.members[Role.Member.name.toString()] = keyName;
+                      widget.coop.members[keyName] = Role.Member.name.toString();
                       setState(() {}); 
                     } catch (e) {
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -337,20 +346,76 @@ class _AcceptedMemberPageState extends State<AcceptedMemberPage> {
               ),
             ),
             title: Text(
-              member.value, // Hiển thị tên thành viên (key)
+              member.key, // Hiển thị tên thành viên (key)
               style: Theme.of(context).textTheme.bodyLarge,
             ),
             subtitle: Text(
-              'Vai trò: ${member.key}', // Hiển thị role (value)
+              'Vai trò: ${member.value}', // Hiển thị role (value)
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Colors.grey.shade600,
                   ),
             ),
             trailing: Text(
-              member.key, // Hiển thị role ở trailing thay vì icon
+              member.value, 
               style: TextStyle(
                 fontWeight: FontWeight.bold,
-                color: member.key == "Member" ? Colors.green.shade600 : Colors.orange.shade600, // Màu khác nhau cho role
+                color: member.value == "Member" ? Colors.green.shade600 : Colors.orange.shade600, // Màu khác nhau cho role
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class RealTimeEventCheckInPage extends StatefulWidget {
+  final List<RealtimeCheckin> checkin;
+
+  const RealTimeEventCheckInPage({super.key, required this.checkin});
+
+  @override
+  _RealTimeEventCheckInPageState createState() => _RealTimeEventCheckInPageState();
+}
+
+class _RealTimeEventCheckInPageState extends State<RealTimeEventCheckInPage> {
+  @override
+  Widget build(BuildContext context) {
+    // Chuyển từ pendingMembers sang members
+    final members = widget.checkin;
+
+    return ListView.builder(
+      padding: const EdgeInsets.all(16.0),
+      itemCount: members.length,
+      itemBuilder: (context, index) {
+        final member = members[index]; 
+        return Card(
+          elevation: 2,
+          margin: const EdgeInsets.only(bottom: 12),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          child: ListTile(
+            leading: CircleAvatar(
+              backgroundColor: Colors.blue.shade100,
+              child: Text(
+                member.member[0].toUpperCase(), // Sử dụng ký tự đầu của key (tên thành viên)
+                style: TextStyle(color: Colors.blue.shade600),
+              ),
+            ),
+            title: Text(
+              member.member, // Hiển thị tên thành viên (key)
+              style: Theme.of(context).textTheme.bodyLarge,
+            ),
+            subtitle: Text(
+              'Trạng thái điểm danh: ${member.isChecked.toString()}', // Hiển thị role (value)
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Colors.grey.shade600,
+                  ),
+            ),
+            trailing: Text(
+              member.isChecked.toString(), 
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: member.isChecked == true ? Colors.green.shade600 : Colors.red, // Màu khác nhau cho role
               ),
             ),
           ),

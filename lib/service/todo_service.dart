@@ -32,7 +32,9 @@ class TodoService {
     final db = await dbHelper.database;
     final maps = await db.rawQuery('''
       SELECT t.* FROM todo t
-      WHERE t.userID = ?
+      INNER JOIN coopSQLite c 
+      ON c.todoID = t.todoID
+      WHERE c.userID = ?
     ''', [currentUserId]);
     return List.generate(maps.length, (i) => ToDo.fromMap(maps[i]));
   }
